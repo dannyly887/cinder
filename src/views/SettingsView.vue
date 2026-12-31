@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { num } from '../lib/days'
+import { backup } from '../backup'
+import { num, shortDate, today as dayOf } from '../lib/days'
 import { clock, parseClock } from '../lib/pace'
 import { GOALS } from '../lib/plan'
 import { connect, copyFormat, coros, disconnect } from '../coros'
-import { askInstall, installed, installPrompt } from '../install'
+import { askInstall, installed, installPrompt, ios } from '../install'
 import { changePlan, exportBackup, importBackup, logs, state, today } from '../store'
 import Segments from '../components/Segments.vue'
 import Sheet from '../components/Sheet.vue'
 import TimeField from '../components/TimeField.vue'
 import Icon from '../components/Icon.vue'
 
-const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
 const editing = ref<'goal' | 'recent' | null>(null)
 const time = ref('')
 const km = ref(5)
@@ -51,7 +51,7 @@ function pick() {
     </template>
     <template v-if="state.plan">
       <h2>Plan</h2>
-      <div class="rows">
+      <div v-if="!state.plan.input.starter" class="rows">
         <button @click="open('goal')">
           <span class="grow"><span class="name">Goal time</span><span class="muted small">{{ GOALS[state.plan.input.goalKm].name }}</span></span>
           <b class="num">{{ state.plan.goalSeconds ? clock(state.plan.goalSeconds) : 'None' }}</b><Icon name="right" class="muted" />
@@ -93,6 +93,7 @@ function pick() {
     <p class="muted">
       Your plan and {{ logs.length }} logged {{ logs.length === 1 ? 'run is' : 'runs are' }} only on this device.
       Save a copy before you clear your browser or change phones.
+      <template v-if="backup.saved">Last saved {{ shortDate(dayOf(new Date(backup.saved))) }}.</template>
     </p>
     <div class="pair">
       <button class="btn" @click="exportBackup">Save a backup</button>

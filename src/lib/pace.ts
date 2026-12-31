@@ -63,6 +63,7 @@ export function typeClock(text: string): string {
 const FEEL: Record<Effort, string> = {
   easy: 'Easy enough to talk',
   jog: 'Slow jog',
+  walk: 'Brisk walk',
   strides: 'Quick and relaxed, not a sprint',
   tempo: 'Comfortably hard',
   interval: 'Hard, like a 5K race',

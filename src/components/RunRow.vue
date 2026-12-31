@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { PlannedRun } from '../types'
 import { dayDate, num } from '../lib/days'
-import { isHard, title } from '../lib/runs'
+import { isHard, sizeText, title } from '../lib/runs'
 import { logFor, today } from '../store'
 import HardMark from './HardMark.vue'
 import Icon from './Icon.vue'
@@ -16,7 +16,7 @@ const log = computed(() => logFor(props.run))
       <span class="name">{{ title(run) }}</span>
       <span class="muted small">{{ dayDate(run.date) }}<template v-if="run.skipped">, skipped</template><HardMark v-else-if="isHard(run)" /></span>
     </span>
-    <span class="num km">{{ num(log?.km ?? run.km) }} km</span>
+    <span class="num km">{{ log ? `${num(log.km)} km` : sizeText(run) }}</span>
     <Icon v-if="log" name="check" class="tick" /><Icon v-else name="right" class="muted" />
     <span v-if="log" class="sr">Done</span>
   </RouterLink>

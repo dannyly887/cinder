@@ -1,12 +1,15 @@
 import type { Day, Log, Plan, PlannedRun, TimedRun } from '../types'
 import { addDays, dayDate, daysBetween, monday, num, plural, shortDate, weekday } from './days'
 import { clock, fitness, outOfReach, predict } from './pace'
+import { restage, runWalk } from './starter'
 import { limit, longestBefore, mostAfter } from './plan'
 import { easy, half, inText, isBig, isHard, test } from './runs'
 
 // Everything that changes a plan. Each takes the runs and gives back new ones, so undo is putting the old ones back.
 const sorted = (runs: PlannedRun[]) => [...runs].sort((a, b) => a.date.localeCompare(b.date))
-const swapBody = (r: PlannedRun, body: ReturnType<typeof easy>): PlannedRun => ({ ...r, recipe: undefined, name: undefined, ...body })
+const swapBody = (r: PlannedRun, body: ReturnType<typeof easy> | ReturnType<typeof runWalk>): PlannedRun => ({
+  ...r, recipe: undefined, name: undefined, stage: undefined, minutes: undefined, ...body,
+})
 
 /** Moves a run. If that day already has one, the two trade places. */
 export function move(runs: PlannedRun[], id: string, date: Day): PlannedRun[] {
@@ -36,7 +39,7 @@ export function clash(before: PlannedRun[], after: PlannedRun[]): string | null 
 /** The most a run should be, when it is longer than that. Counts runs done, and planned ones from `today` on. */
 export function tooLong(runs: PlannedRun[], id: string, done: { date: Day; km: number }[], today: Day): number | null {
   const run = runs.find((r) => r.id === id)
-  if (!run || run.kind === 'race') return null
+  if (!run || run.kind === 'race' || run.kind === 'walk') return null
   const longest = longestBefore([...done, ...runs.filter((r) => !r.skipped && r.date >= today && r.id !== id)], run.date)
   const most = half(mostAfter(longest))
   return longest && run.km > most ? most : null
@@ -48,11 +51,15 @@ export function easeOff(runs: PlannedRun[], done: { date: Day; km: number }[], f
   const to = addDays(from, days)
   const eased = runs.map((r) => {
     if (r.date < from || r.date >= to || r.skipped || r.kind === 'race') return r
+    if (how === 'easy' && r.kind === 'walk') return swapBody(r, runWalk((r.stage ?? 0) - 2))
     return how === 'rest' ? { ...r, skipped: true } : swapBody(r, easy(Math.max(3, half(r.km * 0.7))))
   })
   // Coming back: the first week after a full stop is easy too.
   const back = how === 'rest' && days >= 7 ? gentleWeek(eased, to) : eased
-  return relimit(back, done, to)
+  // Run and walk sessions pick up from the last step, or below it after a longer break.
+  const last = eased.filter((r) => r.kind === 'walk' && r.date < to && !r.skipped).at(-1)?.stage ?? 0
+  const drop = how === 'easy' || days < 7 ? 1 : days < 14 ? 0 : -1
+  return relimit(restage(back, to, last + drop), done, to)
 }
 const gentleWeek = (runs: PlannedRun[], from: Day) => {
   const to = addDays(from, 7)
@@ -76,6 +83,8 @@ export interface Advice {
   action: string
   /** The run it is about, when it may just not be logged yet. */
   runId?: string
+  /** A run logged as extra that was probably the planned one. */
+  count?: { logId: string; run: PlannedRun }
   /** What to change. Nothing happens until it is tapped. */
   apply: () => Partial<Pick<Plan, 'runs' | 'basis' | 'goalSeconds'>>
 }
@@ -94,15 +103,29 @@ export function advice(plan: Plan, allLogs: Log[], today: Day): Advice[] {
     out.push({
       id: `rebuild-${today}`,
       text: `${plural(missed.length, 'run')} missed since ${shortDate(first.date)}. `
-        + 'The next week can go easy, and long runs can restart from what you’ve run lately.',
+        + (plan.input.starter ? 'The plan can pick up from the last run you did, and build again.'
+          : 'The next week can go easy, and long runs can restart from what you’ve run lately.'),
       action: 'Rebuild',
       apply: () => {
         const skipped = plan.runs.map((r) => (ids.has(r.id) ? { ...r, skipped: true } : r))
-        return { runs: relimit(gentleWeek(skipped, today), logs, today) }
+        const last = plan.runs.filter((r) => r.kind === 'walk' && logged.has(r.id)).at(-1)?.stage ?? 0
+        return { runs: relimit(restage(gentleWeek(skipped, today), today, last), logs, today) }
       },
     })
   } else {
+    const spare = logs.filter((l) => !l.runId)
     for (const m of missed) {
+      const near = spare.find((l) => l.date === m.date)
+      if (near && m.kind !== 'test' && !plan.settled.includes(`count-${near.id}`)) {
+        out.push({
+          id: `count-${near.id}`,
+          text: `You logged ${num(near.km)} km as an extra run on ${dayDate(m.date)}. Was it the planned ${inText(m)}?`,
+          action: 'Yes, count it',
+          count: { logId: near.id, run: m },
+          apply: () => ({}),
+        })
+        continue
+      }
       out.push({
         id: `missed-${m.id}`,
         text: `${dayDate(m.date)}: ${inText(m)} isn’t logged. If you missed it, drop it. Don’t squeeze it in later.`,
@@ -129,7 +152,7 @@ export function advice(plan: Plan, allLogs: Log[], today: Day): Advice[] {
       })
     }
   }
-  const gentle = logs.filter((l) => ['easy', 'strides', 'long'].includes(l.kind) && daysBetween(l.date, today) < 14).slice(-3)
+  const gentle = logs.filter((l) => ['easy', 'strides', 'long', 'walk'].includes(l.kind) && daysBetween(l.date, today) < 14).slice(-3)
   const lastEasy = gentle.at(-1)
   if (lastEasy?.feel === 'hard' && gentle.filter((l) => l.feel === 'hard').length > 1) {
     out.unshift({

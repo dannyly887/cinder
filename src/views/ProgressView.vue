@@ -79,7 +79,7 @@ const nameOf = (l: Log) => {
       <p>{{ summary }}</p>
       <WeekBars :weeks="weeks" :current="current" />
     </template>
-    <template v-if="longest">
+    <template v-if="longest && !state.plan?.input.starter">
       <h2>Longest run</h2>
       <p class="num">{{ num(longest) }} km in the last 30 days. Keep your next run to {{ num(half(mostAfter(longest))) }} km or less.</p>
     </template>
@@ -88,7 +88,7 @@ const nameOf = (l: Log) => {
       <p class="num">{{ trendText }}</p>
       <PaceChart :points="trend.points" />
     </template>
-    <h2>Race estimate</h2>
+    <h2 v-if="state.plan?.basis || !state.plan?.input.starter">Race estimate</h2>
     <template v-if="state.plan?.basis && zones">
       <p class="num">
         Your {{ clock(state.plan.basis.seconds) }} {{ GOALS[state.plan.basis.km].name.toLowerCase().replace(/(\d)k/, '$1K') }} predicts
@@ -99,7 +99,7 @@ const nameOf = (l: Log) => {
         <div v-for="[name, r] in zones" :key="name"><dt class="grow">{{ name }}</dt><dd class="num">{{ clock(r[0]) }}–{{ clock(r[1]) }} /km</dd></div>
       </dl>
     </template>
-    <p v-else class="muted">
+    <p v-else-if="!state.plan?.input.starter" class="muted">
       <template v-if="tested">Your 5K test is logged. Tap “Use it” on Today to set your paces and see an estimate.</template>
       <template v-else-if="test">Log your 5K test on {{ shortDate(test.date) }} to see an estimate and your paces.</template>
       <template v-else>Add a recent race or hard run in Settings to see an estimate and your paces.</template>

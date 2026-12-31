@@ -3,9 +3,10 @@ import { computed, ref } from 'vue'
 import type { PlannedRun } from '../types'
 import { addDays, dayDate, longDate, monday, num, WEEKDAYS } from '../lib/days'
 import { clock } from '../lib/pace'
-import { isHard, title, why } from '../lib/runs'
+import { isHard, sizeText, title, why } from '../lib/runs'
 import { strengthDays } from '../lib/strength'
-import { dismiss, logFor, state, suggestions, take, today } from '../store'
+import { backup, backupDue, notNow } from '../backup'
+import { dismiss, exportBackup, logFor, logs, state, suggestions, take, today } from '../store'
 import { vBottomBar } from '../bottomBar'
 import Attention from '../components/Attention.vue'
 import HardMark from '../components/HardMark.vue'
@@ -30,6 +31,7 @@ const week = computed(() => WEEKDAYS.map((name, i) => {
 /** The run being logged, or 'extra' for one that isn't in the plan. */
 const logging = ref<PlannedRun | 'extra' | null>(null)
 const tip = computed(() => suggestions.value[0])
+const remind = computed(() => !tip.value && backupDue(logs.value, backup, Date.now()))
 function other() {
   const missed = runs.value.find((r) => r.id === tip.value.runId)
   if (missed) logging.value = missed
@@ -47,10 +49,10 @@ function other() {
         class="day"
         :class="{ now: d.date === today, done: d.done }"
         :to="d.run ? `/run/${d.run.id}` : undefined"
-        :aria-label="`${d.name}: ${d.run ? `${title(d.run)}, ${num(d.run.km)} km${d.hard ? ', hard' : ''}${d.done ? ', done' : ''}` : 'rest'}`"
+        :aria-label="`${d.name}: ${d.run ? `${title(d.run)}, ${sizeText(d.run)}${d.hard ? ', hard' : ''}${d.done ? ', done' : ''}` : 'rest'}`"
       >
         <span class="small">{{ d.name.slice(0, 3) }}</span>
-        <Icon v-if="d.done" name="check" /><b v-else class="num">{{ d.run ? num(d.run.km) : '–' }}</b>
+        <Icon v-if="d.done" name="check" /><b v-else class="num">{{ d.run ? (d.run.minutes ? `${d.run.minutes}′` : num(d.run.km)) : '–' }}</b>
         <i v-if="d.hard" aria-hidden="true" />
       </component>
     </nav>
@@ -65,9 +67,18 @@ function other() {
     >
       {{ tip.text }}
     </Attention>
+    <Attention
+      v-else-if="remind"
+      action="Save a backup"
+      other="Not now"
+      @act="exportBackup"
+      @other="notNow"
+    >
+      Your {{ logs.length }} logged runs are only on this device. A backup keeps them safe.
+    </Attention>
 
     <template v-if="run">
-      <div class="head"><h2>{{ title(run) }}<HardMark v-if="isHard(run)" class="small" /></h2><b class="num">{{ num(run.km) }} km</b></div>
+      <div class="head"><h2>{{ title(run) }}<HardMark v-if="isHard(run)" class="small" /></h2><b class="num">{{ sizeText(run) }}</b></div>
       <p v-if="log" class="logged num">
         <Icon name="check" />Done: {{ num(log.km) }} km<template v-if="log.seconds">, {{ log.kind === 'test' ? '5K in ' : '' }}{{ clock(log.seconds) }}</template>
       </p>
@@ -82,7 +93,7 @@ function other() {
     </template>
 
     <p v-if="lift"><b>Strength today.</b> {{ run ? 'Lift after the run, a few hours later if you can.' : 'No run today, so any time works.' }}</p>
-    <RouterLink v-if="run?.kind === 'race'" class="btn line" to="/race">Race day pace and food</RouterLink>
+    <RouterLink v-if="run?.kind === 'race' && !plan.input.starter" class="btn line" to="/race">Race day pace and food</RouterLink>
 
     <template v-if="next">
       <h2>{{ run ? 'Next' : 'Next run' }}</h2>

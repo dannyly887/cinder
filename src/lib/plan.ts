@@ -1,5 +1,6 @@
 import type { Day, PlanInput, PlannedRun, Recipe, Weekday } from '../types'
 import { addDays, daysBetween, num, weekday } from './days'
+import { buildStarter, sessionDays } from './starter'
 import { easy, fit, half, hard, long, race, recipeKm, smaller, strides, test } from './runs'
 
 // Fixed rules, no guessing: the same answers always give the same plan.
@@ -193,6 +194,7 @@ export function raceDay(input: PlanInput): Day {
 }
 
 export function buildRuns(input: PlanInput): PlannedRun[] {
+  if (input.starter) return buildStarter(input, raceDay(input))
   const t = GOALS[input.goalKm]
   const days = [...input.days].sort((a, b) => a - b)
   const hards = hardDays(days, input.longDay)
@@ -266,6 +268,11 @@ export function longestBefore(done: { date: Day; km: number }[], date: Day): num
 /** What the rules can't make safe, said plainly. */
 export function problems(input: PlanInput, runs: PlannedRun[]): string[] {
   const out: string[] = []
+  if (input.starter) {
+    const n = sessionDays(input.days).length
+    if (n > 2) return []
+    return [`These days leave room for ${n === 1 ? 'one run' : 'two runs'} a week. Three, with a day off between, works better.`]
+  }
   const t = GOALS[input.goalKm]
   const weeks = input.weeks - (input.recover ?? 0)
   if (weeks < t.minWeeks) {

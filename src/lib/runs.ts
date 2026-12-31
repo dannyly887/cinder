@@ -63,7 +63,7 @@ export function smaller(r: Recipe): Recipe | null {
 /** The same run made no longer than `limit`. A hard run loses warm-up and cool-down first, then becomes easy. */
 export function fit(run: PlannedRun, limit: number): PlannedRun {
   const km = half(limit)
-  if (run.km <= limit + 1e-6 || run.kind === 'race') return run
+  if (run.km <= limit + 1e-6 || run.kind === 'race' || run.kind === 'walk') return run
   const first = run.blocks[0]
   const last = run.blocks.at(-1)
   if (run.kind === 'long') return { ...run, ...long(km, run.hardKm <= km / 2 ? run.hardKm : 0) }
@@ -90,15 +90,18 @@ export function title(r: Pick<PlannedRun, 'kind' | 'hardKm' | 'recipe' | 'name'>
     case 'long': return r.hardKm ? `Long run, last ${num(r.hardKm)} km at goal pace` : 'Long run'
     case 'strides': return 'Easy with strides'
     case 'test': return '5K test'
-    case 'race': return 'Race'
+    case 'race': return r.name || 'Race'
+    case 'walk': return r.name || 'Run and walk'
     case 'custom': return r.name || 'Your workout'
     default: return 'Easy run'
   }
 }
 const KINDS: Record<RunKind, string> = {
   easy: 'Easy run', strides: 'Easy with strides', long: 'Long run',
-  intervals: 'Intervals', tempo: 'Tempo', goal: 'Goal pace', test: '5K test', race: 'Race', custom: 'Your workout',
+  intervals: 'Intervals', tempo: 'Tempo', goal: 'Goal pace', test: '5K test', race: 'Race', custom: 'Your workout', walk: 'Run and walk',
 }
+/** Run and walk sessions go by time. The rest go by distance. */
+export const sizeText = (r: Pick<PlannedRun, 'km' | 'minutes'>) => (r.minutes ? `${r.minutes} min` : `${num(r.km)} km`)
 /** For a run whose plan has since been replaced. */
 export const kindName = (kind: RunKind) => KINDS[kind]
 /** For the middle of a sentence: "easy run", but still "5K test". */
@@ -115,6 +118,9 @@ export function why(r: PlannedRun): string {
     case 'test': return 'Shows where your fitness is now, and sets your paces.'
     case 'race': return 'The one you trained for.'
     case 'custom': return 'A workout you built.'
+    case 'walk': return r.blocks[1]?.times > 1
+      ? 'Walking breaks let your legs get used to running. Run slowly enough to talk.'
+      : 'No planned breaks this time. Go slowly, and walk whenever you need to.'
     default: return 'Adds distance without adding much strain. Slower is fine.'
   }
 }

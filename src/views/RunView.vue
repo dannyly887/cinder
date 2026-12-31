@@ -6,7 +6,7 @@ import { addDays, dayDate, longDate, monday, num, shortDate } from '../lib/days'
 import { clash, move, tooLong } from '../lib/change'
 import { clock } from '../lib/pace'
 import { HARD_SHARE, raceDay, weekKm } from '../lib/plan'
-import { hard, inText, isHard, metres, title, why } from '../lib/runs'
+import { hard, inText, isHard, metres, sizeText, title, why } from '../lib/runs'
 import { changePlan, history, logFor, state, today } from '../store'
 import { vBottomBar } from '../bottomBar'
 import Attention from '../components/Attention.vue'
@@ -93,7 +93,7 @@ function resize() {
     <header class="top">
       <button class="iconbtn" aria-label="Back" @click="router.back()"><Icon name="back" /></button>
       <h1>{{ title(run) }}</h1>
-      <b class="num km">{{ num(run.km) }} km</b>
+      <b class="num km">{{ sizeText(run) }}</b>
     </header>
     <p>{{ longDate(run.date) }}<template v-if="run.skipped">, skipped</template><HardMark v-else-if="isHard(run)" /></p>
     <p v-if="log" class="logged num">
@@ -102,12 +102,12 @@ function resize() {
     <p class="muted">{{ why(run) }}</p>
     <RunSteps :run="run" :plan="plan" />
     <p v-if="!plan.basis && run.hardKm && run.kind !== 'test'" class="muted">You’ll get exact paces here once you log a 5K test.</p>
-    <RouterLink v-if="run.kind === 'race'" class="btn line" to="/race">Race day pace and food</RouterLink>
+    <RouterLink v-if="run.kind === 'race' && !plan.input.starter" class="btn line" to="/race">Race day pace and food</RouterLink>
     <div v-if="!log && run.kind !== 'race'" class="acts">
       <template v-if="!run.skipped">
         <button v-if="days.length" class="btn line" @click="sheet = 'move'">Move</button>
         <button v-if="run.recipe" class="btn line" @click="openSize">Resize</button>
-        <RouterLink v-else class="btn line" :to="`/build/${run.id}`">Change</RouterLink>
+        <RouterLink v-else-if="run.kind !== 'walk'" class="btn line" :to="`/build/${run.id}`">Change</RouterLink>
         <button class="btn line" @click="skip(true)">Skip</button>
       </template>
       <button v-else class="btn line" @click="skip(false)">Put it back</button>

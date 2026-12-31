@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Plan, PlannedRun } from '../types'
+import type { Plan, PlannedRun, Step } from '../types'
 import { metres } from '../lib/runs'
+import { span } from '../lib/starter'
 import { clock, outOfReach, target } from '../lib/pace'
 
 const props = defineProps<{ run: PlannedRun; plan: Plan }>()
 /** Goal pace steps, when the goal is too far off to train at. */
 const held = computed(() => props.run.blocks.some((b) => b.steps.some((s) => s.effort === 'goal'))
   && !!outOfReach(props.plan.basis, props.plan.goalSeconds, props.plan.input.goalKm))
-const far = (km: number) => metres(Math.round(km * 1000))
+const far = (s: Step) => (s.seconds ? span(s.seconds) : metres(Math.round(s.km * 1000)))
 </script>
 <template>
   <ol class="rows">
@@ -18,7 +19,7 @@ const far = (km: number) => metres(Math.round(km * 1000))
         <ul class="grow">
           <li v-for="(s, j) in b.steps" :key="s.name" class="step">
             <span class="grow">
-              <span class="name">{{ s.effort === 'strides' ? s.name : `${s.name} ${far(s.km)}` }}</span>
+              <span class="name">{{ s.effort === 'strides' ? s.name : `${s.name} ${far(s)}` }}</span>
               <span class="muted small num">{{ target(s.effort, plan) }}<template v-if="j">, not after the last one</template></span>
             </span>
           </li>
@@ -26,7 +27,7 @@ const far = (km: number) => metres(Math.round(km * 1000))
       </li>
       <li v-for="s in b.times > 1 ? [] : b.steps" :key="s.name">
         <span class="grow"><span class="name">{{ s.name }}</span><span class="muted small num">{{ target(s.effort, plan) }}</span></span>
-        <b class="num">{{ far(s.km) }}</b>
+        <b class="num">{{ far(s) }}</b>
       </li>
     </template>
   </ol>

@@ -5,7 +5,7 @@ import { recipeKm } from './runs'
 export interface Part { times: number; metres: number; effort: Effort; jog: number }
 export interface Draft { name: string; warm: number; cool: number; parts: Part[] }
 const NAMES: Record<Effort, string> = {
-  easy: 'Run', jog: 'Jog', strides: 'Stride', tempo: 'Tempo', interval: 'Fast', goal: 'Goal pace', max: 'All out',
+  easy: 'Run', jog: 'Jog', walk: 'Walk', strides: 'Stride', tempo: 'Tempo', interval: 'Fast', goal: 'Goal pace', max: 'All out',
 }
 const HARD: Effort[] = ['tempo', 'interval', 'goal', 'max']
 const round = (n: number) => Math.round(n * 1000) / 1000

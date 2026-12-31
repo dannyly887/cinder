@@ -6,6 +6,7 @@ import { clock } from '../lib/pace'
 import { GOALS, planWeek, problems, raceDay, weekKm } from '../lib/plan'
 import { changePlan, history, logs, state, today } from '../store'
 import { strengthDays } from '../lib/strength'
+import CalendarSheet from '../components/CalendarSheet.vue'
 import Attention from '../components/Attention.vue'
 import Icon from '../components/Icon.vue'
 import RunRow from '../components/RunRow.vue'
@@ -32,6 +33,7 @@ onMounted(async () => {
   if (current.value > 1) document.getElementById(`week-${current.value}`)?.scrollIntoView({ block: 'start' })
 })
 
+const adding = ref(false)
 const easing = ref(false)
 const days = ref(7)
 const how = ref<Ease>('easy')
@@ -44,7 +46,7 @@ function ease() {
 <template>
   <main v-if="plan" class="page">
     <header class="top">
-      <h1>{{ GOALS[plan.input.goalKm].name }}</h1>
+      <h1>{{ plan.input.starter ? 'First 5K' : GOALS[plan.input.goalKm].name }}</h1>
       <button class="btn line" @click="easing = true">Ease off</button>
       <RouterLink class="iconbtn" to="/build" aria-label="New workout"><Icon name="plus" /></RouterLink>
     </header>
@@ -52,7 +54,11 @@ function ease() {
       <template v-if="plan.goalSeconds">{{ clock(plan.goalSeconds) }}, {{ clock(plan.goalSeconds / plan.input.goalKm) }} /km. </template>
       {{ plan.input.raceDate ? 'Race on' : 'No race booked, so it ends' }} {{ longDate(raceDay(plan.input)) }}.
     </p>
-    <RouterLink class="link flush" to="/race">Race day pace and food</RouterLink>
+    <p v-if="plan.input.starter" class="muted">Go by time. The distances are only estimates.</p>
+    <div class="links">
+      <RouterLink v-if="!plan.input.starter" class="link flush" to="/race">Race day pace and food</RouterLink>
+      <button class="link flush" @click="adding = true">Add to calendar</button>
+    </div>
     <Attention v-for="w in warnings" :key="w">{{ w }}</Attention>
     <section v-for="w in weeks" :id="`week-${w.n}`" :key="w.n">
       <h2 :class="{ past: w.n < current }">
@@ -63,6 +69,7 @@ function ease() {
       <div class="rows"><RunRow v-for="r in w.runs" :key="r.id" :run="r" /></div>
     </section>
   </main>
+  <CalendarSheet v-if="adding" @close="adding = false" />
   <Sheet v-if="easing" title="Ease off from today" @close="easing = false">
     <p>For when you’re ill, sore or worn out. You can undo it.</p>
     <div class="field">For how long<Segments v-model="days" label="For how long" :options="[3, 7, 14].map((d) => ({ value: d, label: `${d} days` }))" /></div>
@@ -71,7 +78,8 @@ function ease() {
       <Segments v-model="how" label="What to do" :options="[{ value: 'easy', label: 'Easy and shorter' }, { value: 'rest', label: 'No running' }]" />
     </div>
     <p class="muted">
-      {{ how === 'easy' ? 'Hard runs become easy, and every run is about 30% shorter.' : 'Runs are skipped, and long runs build back up from what you’ve really done.' }}
+      {{ plan?.input.starter ? (how === 'easy' ? 'Your runs go back two steps, then build up again.' : 'Runs are skipped, then the plan builds up again.')
+        : how === 'easy' ? 'Hard runs become easy, and every run is about 30% shorter.' : 'Runs are skipped, and long runs build back up from what you’ve really done.' }}
       If something hurts more as you run, stop and see a doctor or physio.
     </p>
     <template #foot><button class="btn main" @click="ease">Ease off for {{ days }} days</button></template>
@@ -81,6 +89,7 @@ function ease() {
 section { scroll-margin-top: var(--s3); }
 section h2 { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s3) 0 var(--s2); }
 section h2 .small { font-weight: 400; margin-left: var(--s2); }
+.links { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
 .flush { justify-self: start; padding-left: 0; margin-left: 0; }
 .lift { padding-bottom: var(--s2); }
 .past { color: var(--muted); }

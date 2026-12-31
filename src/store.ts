@@ -4,6 +4,8 @@ import { advice, type Advice } from './lib/change'
 import { addDays, plural, today as now } from './lib/days'
 import type { Match } from './lib/files'
 import { buildRuns } from './lib/plan'
+import { backedUp } from './backup'
+import { saveFile } from './save'
 import { merge, readAll, readBackup, write } from './storage'
 
 interface Toast { id: number; text: string; action?: string; run?: () => void }
@@ -115,6 +117,14 @@ export const history = computed(() => [
 ])
 export const suggestions = computed(() => (state.plan ? advice(state.plan, state.logs, today.value) : []))
 export function take(a: Advice) {
+  const old = a.count && state.logs.find((l) => l.id === a.count?.logId)
+  if (a.count && old) {
+    const { run } = a.count
+    void putLog({ ...old, runId: run.id, kind: run.kind, updatedAt: stamp(old) }).then((ok) => {
+      if (ok) toast('Counted as the planned run.', 'Undo', () => void putLog({ ...old, updatedAt: stamp(old) + 1 }))
+    })
+    return
+  }
   const p = state.plan
   if (p) void changePlan({ ...a.apply(), settled: [...p.settled, a.id] }, 'Plan updated.')
 }
@@ -124,12 +134,8 @@ export function dismiss(a: Advice) {
 }
 
 export async function exportBackup() {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(await readAll())], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `cinder-${today.value}.json`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const ok = await saveFile(`cinder-${today.value}.json`, 'application/json', JSON.stringify(await readAll()))
+  if (ok) backedUp()
 }
 export async function importBackup(file: File) {
   try {
