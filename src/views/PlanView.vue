@@ -90,6 +90,7 @@ section { scroll-margin-top: var(--s3); }
 section h2 { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s3) 0 var(--s2); }
 section h2 .small { font-weight: 400; margin-left: var(--s2); }
 .links { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.links > * { display: flex; align-items: center; }
 .flush { justify-self: start; padding-left: 0; margin-left: 0; }
 .lift { padding-bottom: var(--s2); }
 .past { color: var(--muted); }

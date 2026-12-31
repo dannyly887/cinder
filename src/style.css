@@ -59,7 +59,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overscroll-behavior: none; }
+html, body { height: 100%; overscroll-behavior: none; overflow-x: hidden; }
 body {
   background: var(--bg); color: var(--ink); font: 400 var(--t3)/1.35 var(--text);
   -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
@@ -98,7 +98,7 @@ p .link { padding: 0; }
 
 /* Screens */
 .page {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s3);
+  flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s3);
   padding: calc(var(--safe-t) + var(--s3)) var(--s4) var(--s5);
 }
 .page > * { flex: none; }
@@ -109,7 +109,7 @@ p .link { padding: 0; }
 .top .iconbtn:last-child { margin-right: calc(-1 * var(--s3)); }
 .iconbtn { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: var(--r); flex: none; }
 .stack { display: grid; gap: var(--s3); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
 .grow { flex: 1; min-width: 0; }
 /* The main action of a screen, always in thumb reach. */
 .cta { flex: none; padding: var(--s2) var(--s4); display: flex; gap: var(--s2); border-top: 1px solid var(--line); }
@@ -156,11 +156,14 @@ p .link { padding: 0; }
 .rows .grow > span { display: block; }
 
 /* Fields */
-.field { display: grid; gap: var(--s1); font-weight: 500; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); font-weight: 500; }
 .field > input, .field > textarea, .field > select, .search {
   width: 100%; min-height: var(--tap); padding: 10px var(--s3); border: 1px solid var(--line); border-radius: var(--r);
   background: var(--raised); font-weight: 400;
 }
+/* iPhones draw these wider than their space, and centre the text, unless told not to. */
+input[type='date'], input[type='time'] { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; }
+::-webkit-date-and-time-value { text-align: left; }
 textarea { resize: vertical; }
 .switch {
   appearance: none; width: 52px; height: 32px; border-radius: 16px; background: var(--press); position: relative;
@@ -183,7 +186,7 @@ textarea { resize: vertical; }
 .sheet-in { display: flex; flex-direction: column; max-height: 88dvh; height: 100%; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s2) var(--s1) 0 var(--s4); }
 .sheet-body {
-  overflow-y: auto; overscroll-behavior: contain; display: grid; gap: var(--s3); align-content: start; grid-auto-rows: max-content;
+  overflow: hidden auto; overscroll-behavior: contain; display: grid; gap: var(--s3); align-content: start; grid-auto-rows: max-content;
   flex: 1; min-height: 0; padding: var(--s1) var(--s4) calc(var(--s4) + var(--safe-b));
 }
 .sheet-body > * { min-width: 0; }
