@@ -1,0 +1,36 @@
+<script setup lang="ts">
+import type { Plan, PlannedRun } from '../types'
+import { metres } from '../lib/runs'
+import { target } from '../lib/pace'
+
+defineProps<{ run: PlannedRun; plan: Plan }>()
+const far = (km: number) => metres(Math.round(km * 1000))
+</script>
+<template>
+  <ol class="rows">
+    <template v-for="(b, i) in run.blocks" :key="i">
+      <li v-if="b.times > 1" class="set">
+        <b class="num times">{{ b.times }} ×</b>
+        <ul class="grow">
+          <li v-for="(s, j) in b.steps" :key="s.name" class="step">
+            <span class="grow">
+              <span class="name">{{ s.effort === 'strides' ? s.name : `${s.name} ${far(s.km)}` }}</span>
+              <span class="muted small num">{{ target(s.effort, plan) }}<template v-if="j">, not after the last one</template></span>
+            </span>
+          </li>
+        </ul>
+      </li>
+      <li v-for="s in b.times > 1 ? [] : b.steps" :key="s.name">
+        <span class="grow"><span class="name">{{ s.name }}</span><span class="muted small num">{{ target(s.effort, plan) }}</span></span>
+        <b class="num">{{ far(s.km) }}</b>
+      </li>
+    </template>
+  </ol>
+</template>
+<style scoped>
+.name { font-weight: 600; }
+.set { align-items: stretch; }
+.times { align-self: center; min-width: 32px; font-size: var(--t4); }
+.step { padding: var(--s2) 0 var(--s2) var(--s3); border-left: 3px solid var(--press); }
+b { font-weight: 600; }
+</style>
