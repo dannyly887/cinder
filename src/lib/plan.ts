@@ -4,6 +4,8 @@ import { easy, fit, half, hard, long, race, recipeKm, smaller, strides, test } f
 
 // Fixed rules, no guessing: the same answers always give the same plan.
 export const RAMP = 1.1 // No run goes more than 10% past the longest of the 30 days before it.
+const STEP = 0.5 // Under 5 km, 10% is too little to notice, so half a km is allowed.
+export const mostAfter = (longest: number) => Math.max(longest * RAMP, longest + STEP)
 export const RAMP_DAYS = 30
 export const HARD_SHARE = 0.2 // Hard running stays within a fifth of the week.
 
@@ -100,25 +102,33 @@ function scale(s: Slot, by: number): Slot {
   return { ...s, reps: Math.max(2, Math.round(s.reps * by)) }
 }
 
-interface Week { total: number; long: number; slots: [Slot, Slot] | [Slot] }
+interface Week { total: number; long: number; slots: Slot[]; rest?: boolean }
+/** The weeks after a race, as parts of a normal week. */
+const RECOVERY = [0.3, 0.5, 0.7]
 
 function weekList(input: PlanInput, t: Template): Week[] {
   const { startKm, days } = input
   const two = days.length >= 5
-  const before = input.weeks - 1 - t.taper.length
+  const room = input.weeks - 1 - t.taper.length
+  const recover = Math.max(0, Math.min(input.recover ?? 0, RECOVERY.length, room - 1))
+  const before = room - recover
   const light = (n: number) => n % 4 === 0 && n < before
   const lightWeeks = Array.from({ length: before }, (_, i) => i + 1).filter(light)
   const building = before - lightWeeks.length
-  const peak = Math.max(startKm * 1.35, t.minPeak)
+  const peak = input.peakKm ?? Math.max(startKm * 1.35, t.minPeak)
+  const from = Math.min(startKm, peak)
   // Someone already running further keeps more of their long run.
-  const longPeak = Math.max(t.longPeak, Math.min(input.longestKm, t.longPeak * 1.3))
-  const firstLong = Math.min(half(input.longestKm * RAMP), longPeak)
+  const longPeak = input.peakLongKm ?? Math.max(t.longPeak, Math.min(input.longestKm, t.longPeak * 1.3))
+  const firstLong = Math.min(half(mostAfter(input.longestKm)), longPeak)
   const share = Math.min(1, LONG_SHARE[days.length] * (t.longMore ?? 1))
   const by = Math.min(1.6, Math.max(0.4, startKm / 40))
   const longFor = (km: number, total: number) => half(Math.min(km, total * share))
 
-  const out: Week[] = []
-  let big = { total: startKm, long: input.longestKm }
+  const out: Week[] = RECOVERY.slice(RECOVERY.length - recover).map((part, i) => {
+    const total = Math.round(from * part)
+    return { total, long: longFor(input.longestKm, total), slots: [], rest: i === 0 && recover > 1 }
+  })
+  let big = { total: from, long: input.longestKm }
   let b = 0
   for (let n = 1; n <= before; n++) {
     if (light(n)) {
@@ -133,7 +143,7 @@ function weekList(input: PlanInput, t: Template): Week[] {
     }
     const x = building > 1 ? (b * 7) / (building - 1) : 7
     const k = Math.round(x)
-    const wanted = Math.round(startKm + between(VOLUME, x) * (peak - startKm))
+    const wanted = Math.round(from + between(VOLUME, x) * (peak - from))
     const total = b ? Math.min(wanted, Math.ceil(big.total * RAMP)) : wanted
     big = { total, long: longFor(firstLong + between(LONG, x) * (longPeak - firstLong), total) }
     // With a recent result there is nothing to test yet, so the first week has a short tempo.
@@ -147,7 +157,7 @@ function weekList(input: PlanInput, t: Template): Week[] {
     out.push({ total: Math.round(big.total * w.total), long: half(big.long * w.long), slots: two ? w.slots : [w.slots[0]] })
   }
   out.push({ total: Math.round(big.total * 0.38), long: 0, slots: [t.raceWeek] })
-  return out.map((w) => ({ ...w, slots: w.slots.map((s) => scale(s, by)) as Week['slots'] }))
+  return out.map((w) => ({ ...w, slots: w.slots.map((s) => scale(s, by)) }))
 }
 
 /** Trims the week's hard running until it fits. Tests are left whole. */
@@ -164,8 +174,8 @@ function trim(slots: Slot[], total: number): Slot[] {
 }
 
 /** Splits easy distance over the days: whole km first, the extra to the first and last of them. */
-function share(km: number, days: Weekday[], inOrder: boolean): Map<Weekday, number> {
-  const use = days.slice(0, Math.max(0, Math.min(days.length, Math.floor(km / 3))))
+function share(km: number, days: Weekday[], inOrder: boolean, least: number): Map<Weekday, number> {
+  const use = days.slice(0, Math.max(0, Math.min(days.length, Math.floor(km / least))))
   const order = inOrder || use.length < 3 ? use : [use[0], use[use.length - 1], ...use.slice(1, -1)]
   const each = Math.floor(km / (use.length || 1))
   let left = km - each * use.length
@@ -207,15 +217,19 @@ export function buildRuns(input: PlanInput): PlannedRun[] {
       slots.filter((s) => !isFinish(s)).forEach((s, j) => {
         const d = hards[j]
         if (d === undefined || (raceWeek && daysBetween(dateOf(d), raceOn) < 3)) return
-        const body = s === 'test' ? test() : isRecipe(s) ? hard(s) : strides(Math.max(3, Math.min(half((w.total / 40) * 7), 7)))
+        // Someone who can't run a session's full length yet gets a shorter one, and keeps the rest of the week.
+        const most = mostAfter(longestBefore([...known, ...runs, ...out], dateOf(d)) || input.longestKm)
+        const quick = strides(Math.max(3, Math.min(half((w.total / 40) * 7), 7)))
+        const full = s === 'test' ? test() : isRecipe(s) ? hard(s) : quick
+        const body = s === 'test' && full.km > most ? quick : full
         put(d, body)
         used.add(d)
-        rest -= body.km
+        rest -= Math.min(body.km, half(most))
       })
       if (!raceWeek) put(input.longDay, long(w.long, finish ? Math.min(finish.finish, Math.floor(w.long / 2)) : 0))
-      const open = days.filter((d) => !used.has(d) && (!raceWeek || daysBetween(dateOf(d), raceOn) > 1))
+      const open = days.filter((d) => !used.has(d) && !(w.rest && d < 3) && (!raceWeek || daysBetween(dateOf(d), raceOn) > 1))
       const most = raceWeek ? Infinity : w.long
-      for (const [d, km] of share(Math.max(0, rest), open, raceWeek)) put(d, easy(Math.min(km, most)))
+      for (const [d, km] of share(Math.max(0, rest), open, raceWeek, w.total < 15 ? 2 : 3)) put(d, easy(Math.min(km, most)))
       out.sort((a, b) => a.date.localeCompare(b.date))
       return limit(out, [...known, ...runs])
     }
@@ -239,7 +253,7 @@ export function limit(runs: PlannedRun[], done: { date: Day; km: number }[], fro
   return runs.map((r) => {
     if (r.date < from || r.skipped) return r
     const longest = longestBefore(past, r.date)
-    const out = longest ? fit(r, longest * RAMP) : r
+    const out = longest ? fit(r, mostAfter(longest)) : r
     past.push({ date: out.date, km: out.km })
     return out
   })
@@ -253,9 +267,11 @@ export function longestBefore(done: { date: Day; km: number }[], date: Day): num
 export function problems(input: PlanInput, runs: PlannedRun[]): string[] {
   const out: string[] = []
   const t = GOALS[input.goalKm]
-  if (input.weeks < t.minWeeks) {
+  const weeks = input.weeks - (input.recover ?? 0)
+  if (weeks < t.minWeeks) {
     const name = t.name.replace(/^[HM]/, (c) => c.toLowerCase())
-    out.push(`That leaves ${input.weeks} weeks. A ${name} plan needs at least ${t.minWeeks}. Pick a later race.`)
+    out.push(`That leaves ${weeks} weeks${input.recover ? ' after the easy ones' : ''}. `
+      + `A ${name} plan needs at least ${t.minWeeks}. Pick a later race.`)
   }
   if (!hardDays(input.days, input.longDay).length) {
     out.push('These days leave no room for a hard run with easy days around it, so every run is easy.')
@@ -265,6 +281,23 @@ export function problems(input: PlanInput, runs: PlannedRun[]): string[] {
   if (longest < (t.enough ?? input.goalKm / RAMP)) {
     out.push(`Your longest run in the month before the race would be ${num(longest)} km, a big jump to ${num(input.goalKm)}. `
       + 'A later race, a shorter one, or more days a week would make it safer.')
+  }
+  return out
+}
+/** Says why a chosen peak can't be reached. */
+export function shortOfPeak(input: PlanInput, runs: PlannedRun[]): string[] {
+  const train = runs.filter((r) => r.week < input.weeks)
+  const each = Array.from({ length: input.weeks - 1 }, (_, i) => weekKm(train.filter((r) => r.week === i + 1)))
+  const top = Math.max(0, ...each)
+  const longest = Math.max(0, ...train.map((r) => r.km))
+  const out: string[] = []
+  if (input.peakKm && top < input.peakKm * 0.95) {
+    out.push(`Your biggest week would be ${num(top)} km, not ${num(input.peakKm)}. `
+      + `Getting there from ${num(input.startKm)} km needs more weeks or more days.`)
+  }
+  if (input.peakLongKm && longest < input.peakLongKm * 0.95) {
+    out.push(`Your longest run would be ${num(longest)} km, not ${num(input.peakLongKm)}. `
+      + 'It grows about 10% at a time, and stays in proportion to the week. A bigger week or more weeks would help.')
   }
   return out
 }

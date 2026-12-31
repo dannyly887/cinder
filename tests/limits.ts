@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanInput, PlannedRun, Weekday } from '../src/types'
 import { addDays, daysBetween, weekday } from '../src/lib/days'
-import { buildRuns, GOALS, HARD_SHARE, RAMP, RAMP_DAYS, raceDay, weekKm } from '../src/lib/plan'
+import { buildRuns, GOALS, HARD_SHARE, mostAfter, RAMP_DAYS, raceDay, weekKm } from '../src/lib/plan'
 import { isBig, title } from '../src/lib/runs'
 
 // Each distance has its own test file, so they run side by side.
@@ -14,7 +14,7 @@ const DAYS: [Weekday[], Weekday][] = [
 export function checkLimits(goal: number) {
   const cases: PlanInput[] = []
   for (const [days, longDay] of DAYS) {
-    for (const [startKm, longestKm] of [[8, 3], [15, 6], [25, 9], [40, 12], [60, 18], [90, 26]]) {
+    for (const [startKm, longestKm] of [[5, 2], [8, 3], [15, 6], [25, 9], [40, 12], [60, 18], [90, 26]]) {
       for (const n of [GOALS[goal].minWeeks, GOALS[goal].weeks, 15, 20]) {
         for (const raceDate of [null, addDays('2027-01-04', n * 7 - 2)]) {
           for (const recent of [null, { km: 5, seconds: 1500 }]) {
@@ -33,14 +33,25 @@ export function checkLimits(goal: number) {
       for (const { input, runs } of all) check(input, runs, (why) => out.push(`${why} in ${JSON.stringify(input)}`))
       return out.slice(0, 5)
     }
-    it('keeps every run within 10% of the longest in the 30 days before', () => {
+    it('keeps every run within 10%, or half a km, of the longest in the 30 days before', () => {
       expect(broken((input, runs, bad) => {
         const done = [{ day: 0, km: input.longestKm }, ...runs.map((r) => ({ day: daysBetween(input.start, r.date) + 1, km: r.km }))]
         runs.forEach((r, i) => {
           const day = done[i + 1].day
           const longest = Math.max(...done.slice(0, i + 1).filter((d) => day - d.day <= RAMP_DAYS).map((d) => d.km))
-          if (r.kind !== 'race' && r.km > longest * RAMP + 1e-6) bad(`${r.date} ${r.km}`)
+          if (r.kind !== 'race' && r.km > mostAfter(longest) + 1e-6) bad(`${r.date} ${r.km}`)
         })
+      })).toEqual([])
+    })
+    it('really builds up, however little someone runs now', () => {
+      expect(broken((input, runs, bad) => {
+        const early = weeks(runs).slice(0, -1)
+        const top = Math.max(...early.map(weekKm))
+        const longest = Math.max(...early.flat().map((r) => r.km))
+        if (input.longestKm < goal / 2 && longest < input.longestKm + 1) bad(`longest stays at ${longest}`)
+        // On few days, a big week can only grow as fast as its longest run allows.
+        const room = input.startKm <= 40 && input.startKm / input.days.length < input.longestKm * 0.7
+        if (input.days.length > 2 && room && top < input.startKm * 1.1) bad(`biggest week is ${top}`)
       })).toEqual([])
     })
     it('keeps hard running to a fifth of the week, tests aside', () => {

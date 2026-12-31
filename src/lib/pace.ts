@@ -29,6 +29,13 @@ export const paces = (score: number): Record<'easy' | 'tempo' | 'interval', Rang
   interval: [at(score, 1), at(score, 0.975)],
 })
 
+/** The time a result really points to, when the goal is far ahead of it. Null when the goal is within reach. */
+export function outOfReach(basis: TimedRun | null, goalSeconds: number | null, km: number): number | null {
+  if (!basis || !goalSeconds) return null
+  const guess = predict(fitness(basis), km)
+  return guess > goalSeconds * 1.06 ? guess : null
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 /** 6000 is "1:40:00", 1306 is "21:46". */
 export function clock(seconds: number): string {
@@ -65,7 +72,11 @@ const FEEL: Record<Effort, string> = {
 
 /** What to run a step at: a pace when there is a result to base it on, otherwise how it should feel. */
 export function target(effort: Effort, plan: Pick<Plan, 'basis' | 'goalSeconds' | 'input'>): string {
-  if (effort === 'goal' && plan.goalSeconds) return `${clock(plan.goalSeconds / plan.input.goalKm)} /km`
+  if (effort === 'goal' && plan.goalSeconds) {
+    const km = plan.input.goalKm
+    // A goal far ahead of the results would have someone racing in training.
+    return `${clock((outOfReach(plan.basis, plan.goalSeconds, km) ?? plan.goalSeconds) / km)} /km`
+  }
   if (plan.basis && (effort === 'easy' || effort === 'tempo' || effort === 'interval')) {
     const [fast, slow] = paces(fitness(plan.basis))[effort]
     return `${clock(fast)}–${clock(slow)} /km`

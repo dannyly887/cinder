@@ -28,8 +28,22 @@ export function runningNow(logs: Log[], today: Day): Now | null {
   // Older runs mean the month was a whole one, gaps included.
   const older = logs.some((l) => l.date < addDays(today, -27))
   const startKm = Math.max(5, Math.round((month.reduce((a, l) => a + l.km, 0) / (older ? 28 : span)) * 7))
-  const longestKm = Math.max(2, half(Math.max(...logs.filter((l) => l.date <= today && daysBetween(l.date, today) <= 30).map((l) => l.km))))
+  // A race says little about the long runs someone can train on.
+  const near = logs.filter((l) => l.date <= today && daysBetween(l.date, today) <= 30)
+  const train = near.filter((l) => l.kind !== 'race')
+  const longestKm = Math.max(2, half(Math.max(...(train.length ? train : near).map((l) => l.km))))
   return { startKm, longestKm, text: `From your ${plural(month.length, 'run')} in the last 4 weeks.` }
+}
+
+/** Easy weeks a race still calls for when a plan starts on `start`: 3 after a marathon, 2 after a half, 1 after a 10K. */
+export function afterRace(logs: Log[], plan: Plan | null, today: Day, start: Day): { weeks: number; km: number; date: Day } | null {
+  const planned = plan?.runs.find((r) => r.kind === 'race' && r.date <= today && !r.skipped && !logs.some((l) => l.runId === r.id))
+  const last = [...logs.filter((l) => l.kind === 'race' && l.date <= today), ...(planned ? [planned] : [])]
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (!last) return null
+  const need = last.km >= 35 ? 3 : last.km >= 18 ? 2 : last.km >= 8 ? 1 : 0
+  const weeks = need - Math.floor(daysBetween(last.date, start) / 7)
+  return weeks > 0 ? { weeks, km: last.km, date: last.date } : null
 }
 
 export interface Trend { points: { date: Day; pace: number }[]; now: number; before: number | null }

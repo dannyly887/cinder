@@ -4,7 +4,7 @@ import type { Log } from '../types'
 import { addDays, dayDate, num, plural, shortDate } from '../lib/days'
 import { goalName } from '../lib/change'
 import { clock, fitness, paces, predict } from '../lib/pace'
-import { GOALS, longestBefore, planWeek, RAMP, weekKm } from '../lib/plan'
+import { GOALS, longestBefore, mostAfter, planWeek, weekKm } from '../lib/plan'
 import { half, kindName, title } from '../lib/runs'
 import { matchRuns, readFile, type FileRun, type Match } from '../lib/files'
 import { easyTrend } from '../lib/recent'
@@ -81,7 +81,7 @@ const nameOf = (l: Log) => {
     </template>
     <template v-if="longest">
       <h2>Longest run</h2>
-      <p class="num">{{ num(longest) }} km in the last 30 days. Keep your next run to {{ num(half(longest * RAMP)) }} km or less.</p>
+      <p class="num">{{ num(longest) }} km in the last 30 days. Keep your next run to {{ num(half(mostAfter(longest))) }} km or less.</p>
     </template>
     <template v-if="trend">
       <h2>Easy pace</h2>

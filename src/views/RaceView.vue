@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { daysBetween, longDate, num, plural } from '../lib/days'
-import { clock, fitness, predict } from '../lib/pace'
+import { clock, fitness, outOfReach, predict } from '../lib/pace'
 import { GOALS, raceDay } from '../lib/plan'
 import { fuel, splits } from '../lib/race'
 import { state, today } from '../store'
@@ -12,7 +12,9 @@ const router = useRouter()
 const plan = computed(() => state.plan)
 const km = computed(() => state.plan?.input.goalKm ?? 5)
 const guess = computed(() => (state.plan?.basis ? predict(fitness(state.plan.basis), km.value) : null))
-const time = computed(() => state.plan?.goalSeconds ?? guess.value)
+/** The likely time, when the goal is too far ahead to start at. */
+const instead = computed(() => (state.plan ? outOfReach(state.plan.basis, state.plan.goalSeconds, km.value) : null))
+const time = computed(() => instead.value ?? state.plan?.goalSeconds ?? guess.value)
 const list = computed(() => (time.value ? splits(km.value, time.value) : []))
 const food = computed(() => (time.value ? fuel(km.value, time.value) : null))
 const left = computed(() => (state.plan ? daysBetween(today.value, raceDay(state.plan.input)) : 0))
@@ -28,7 +30,8 @@ const left = computed(() => (state.plan ? daysBetween(today.value, raceDay(state
       <h2>Pace</h2>
       <p class="num">
         For {{ clock(time) }}, start at {{ clock(list[0].pace) }} /km, then settle at {{ clock(list[list.length - 1].pace) }}.
-        <template v-if="plan.goalSeconds && guess && guess > plan.goalSeconds * 1.02">Your latest result points to {{ clock(guess) }}, so this would be a stretch.</template>
+        <template v-if="instead && plan.goalSeconds">Your goal is {{ clock(plan.goalSeconds) }}, but your latest result points to this, so start here.</template>
+        <template v-else-if="plan.goalSeconds && guess && guess > plan.goalSeconds * 1.02">Your latest result points to {{ clock(guess) }}, so this would be a stretch.</template>
         <template v-else-if="!plan.goalSeconds">That’s what your latest result predicts.</template>
       </p>
       <table class="num">

@@ -1,7 +1,7 @@
 import type { Day, Log, Plan, PlannedRun, TimedRun } from '../types'
-import { addDays, dayDate, daysBetween, num, plural, shortDate } from './days'
-import { clock, fitness, predict } from './pace'
-import { limit, longestBefore, RAMP } from './plan'
+import { addDays, dayDate, daysBetween, monday, num, plural, shortDate, weekday } from './days'
+import { clock, fitness, outOfReach, predict } from './pace'
+import { limit, longestBefore, mostAfter } from './plan'
 import { easy, half, inText, isBig, isHard, test } from './runs'
 
 // Everything that changes a plan. Each takes the runs and gives back new ones, so undo is putting the old ones back.
@@ -37,8 +37,9 @@ export function clash(before: PlannedRun[], after: PlannedRun[]): string | null 
 export function tooLong(runs: PlannedRun[], id: string, done: { date: Day; km: number }[], today: Day): number | null {
   const run = runs.find((r) => r.id === id)
   if (!run || run.kind === 'race') return null
-  const most = half(longestBefore([...done, ...runs.filter((r) => !r.skipped && r.date >= today && r.id !== id)], run.date) * RAMP)
-  return most && run.km > most ? most : null
+  const longest = longestBefore([...done, ...runs.filter((r) => !r.skipped && r.date >= today && r.id !== id)], run.date)
+  const most = half(mostAfter(longest))
+  return longest && run.km > most ? most : null
 }
 
 export type Ease = 'easy' | 'rest'
@@ -112,11 +113,49 @@ export function advice(plan: Plan, allLogs: Log[], today: Day): Advice[] {
     }
   }
 
+  const done = [{ date: addDays(plan.input.start, -1), km: plan.input.longestKm }, ...logs.map((l) => ({ date: l.date, km: l.km }))]
+  // A big week shows by its end, so it still counts on the Monday and Tuesday after.
+  const weekOf = [monday(today), ...(weekday(today) < 2 ? [addDays(monday(today), -7)] : [])]
+  for (const from of weekOf.filter((d) => d >= plan.input.start)) {
+    const total = (list: { date: Day; km: number }[]) => list.filter((x) => monday(x.date) === from).reduce((a, x) => a + x.km, 0)
+    const [ran, planned] = [total(logs), total(plan.runs)]
+    if (ran > planned * 1.25 && ran - planned >= 5) {
+      out.unshift({
+        id: `much-${from}`,
+        text: `You ran ${num(ran)} km ${from === weekOf[0] ? 'this' : 'last'} week, and the plan had ${num(planned)}. `
+          + 'Big jumps raise the risk of injury. The next 3 days can go easier.',
+        action: 'Ease off',
+        apply: () => ({ runs: easeOff(plan.runs, done, today, 3, 'easy') }),
+      })
+    }
+  }
+  const gentle = logs.filter((l) => ['easy', 'strides', 'long'].includes(l.kind) && daysBetween(l.date, today) < 14).slice(-3)
+  const lastEasy = gentle.at(-1)
+  if (lastEasy?.feel === 'hard' && gentle.filter((l) => l.feel === 'hard').length > 1) {
+    out.unshift({
+      id: `tired-${lastEasy.id}`,
+      text: 'Your easy runs have felt too hard lately. Slow down until you can talk. The next 7 days can go easier too.',
+      action: 'Ease off',
+      apply: () => ({ runs: easeOff(plan.runs, done, today, 7, 'easy') }),
+    })
+  }
+
+  const goalKm = plan.input.goalKm
+  const real = outOfReach(plan.basis, plan.goalSeconds, goalKm)
+  if (real && plan.basis && plan.goalSeconds) {
+    const easier = Math.ceil(real / 60) * 60
+    out.unshift({
+      id: `goal-${plan.basis.km}-${plan.basis.seconds}-${plan.goalSeconds}`,
+      text: `${clock(plan.goalSeconds)} is well ahead of your ${resultName(plan.basis)}. Training for ${clock(easier)} would be safer.`,
+      action: `Aim for ${clock(easier)}`,
+      apply: () => ({ goalSeconds: easier }),
+    })
+  }
+
   const tested = logs.filter((l) => l.kind === 'test' && l.seconds).at(-1)
   // A race entered since then says more than an older test.
   if (tested?.seconds && (!plan.basis?.date || tested.date >= plan.basis.date)) {
     const result: TimedRun = { km: 5, seconds: tested.seconds, date: tested.date }
-    const goalKm = plan.input.goalKm
     const guess = predict(fitness(result), goalKm)
     if (plan.basis?.seconds !== result.seconds || plan.basis.km !== 5) {
       // Comes before anything about missed runs, because every pace depends on it.
@@ -125,14 +164,6 @@ export function advice(plan: Plan, allLogs: Log[], today: Day): Advice[] {
         text: `Your ${clock(result.seconds)} 5K predicts ${clock(guess)} for ${goalName(goalKm)}. Your paces can follow it.`,
         action: 'Use it',
         apply: () => ({ basis: result }),
-      })
-    } else if (plan.goalSeconds && guess > plan.goalSeconds * 1.06) {
-      const easier = Math.ceil(guess / 60) * 60
-      out.push({
-        id: `goal-${tested.id}-${tested.seconds}`,
-        text: `${clock(plan.goalSeconds)} is well ahead of your ${clock(result.seconds)} 5K. Training for ${clock(easier)} would be safer.`,
-        action: `Aim for ${clock(easier)}`,
-        apply: () => ({ goalSeconds: easier }),
       })
     }
   }
@@ -163,4 +194,6 @@ export function advice(plan: Plan, allLogs: Log[], today: Day): Advice[] {
 }
 const raceOf = (p: Plan) => p.runs.find((r) => r.kind === 'race')?.date ?? '9999-12-31'
 const NAMES: Record<number, string> = { 5: 'a 5K', 10: 'a 10K', 21.0975: 'a half marathon', 42.195: 'a marathon' }
+/** "30:00 5K". */
+export const resultName = (r: TimedRun) => `${clock(r.seconds)} ${goalName(r.km).replace(/^a /, '')}`
 export const goalName = (km: number) => NAMES[km] ?? `${num(km)} km`

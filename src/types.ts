@@ -39,6 +39,11 @@ export interface PlanInput {
   days: Weekday[]
   longDay: Weekday
   recent: TimedRun | null
+  /** The biggest week and longest run to build up to. Empty means the plan picks. */
+  peakKm?: number | null
+  peakLongKm?: number | null
+  /** Easy weeks at the start, after a race. They count toward `weeks`. */
+  recover?: number
 }
 
 export interface Row { id: string; updatedAt: number; deleted?: boolean }

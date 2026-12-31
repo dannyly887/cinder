@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Plan, PlannedRun } from '../types'
 import { metres } from '../lib/runs'
-import { target } from '../lib/pace'
+import { clock, outOfReach, target } from '../lib/pace'
 
-defineProps<{ run: PlannedRun; plan: Plan }>()
+const props = defineProps<{ run: PlannedRun; plan: Plan }>()
+/** Goal pace steps, when the goal is too far off to train at. */
+const held = computed(() => props.run.blocks.some((b) => b.steps.some((s) => s.effort === 'goal'))
+  && !!outOfReach(props.plan.basis, props.plan.goalSeconds, props.plan.input.goalKm))
 const far = (km: number) => metres(Math.round(km * 1000))
 </script>
 <template>
@@ -26,6 +30,9 @@ const far = (km: number) => metres(Math.round(km * 1000))
       </li>
     </template>
   </ol>
+  <p v-if="held" class="muted">
+    Goal pace here follows your latest result, because {{ clock(plan.goalSeconds ?? 0) }} is well ahead of it.
+  </p>
 </template>
 <style scoped>
 .name { font-weight: 600; }

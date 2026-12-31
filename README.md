@@ -2,7 +2,7 @@
 
 Running plans for 5K, 10K, half marathon and marathon. It installs on your phone, works offline, and keeps its data on the device.
 
-Plans come from fixed rules, not AI: paces from a recent result, long runs that grow at most 10%, hard running at 20% or less of
+Plans come from fixed rules, not AI: paces from a recent result, long runs that grow by at most 10% (or half a km, for short ones), hard running at 20% or less of
 the week, lighter weeks and a taper. The app suggests changes and never makes them on its own.
 
 This is not medical advice. If you're injured, ill or new to running, check with a professional first.
