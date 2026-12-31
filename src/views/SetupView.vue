@@ -16,6 +16,7 @@ import Icon from '../components/Icon.vue'
 import Segments from '../components/Segments.vue'
 import Stepper from '../components/Stepper.vue'
 import TimeField from '../components/TimeField.vue'
+import TimePicker from '../components/TimePicker.vue'
 
 const router = useRouter()
 const GOAL_OPTIONS = Object.entries({ 5: '5K', 10: '10K', 21.0975: 'Half', 42.195: 'Marathon' })
@@ -70,7 +71,9 @@ const error = computed(() => {
     if (when.value.weeks < STARTER_WEEKS) return `Getting to 5 km takes ${STARTER_WEEKS} weeks from the next Monday. Pick a later race.`
     return form.days.length < 2 ? 'Pick at least two days.' : ''
   }
-  if (form.goal && !time(form.goal, form.goalKm)) return 'Check the goal time. It should look like 1:40:00.'
+  if (form.goal && !time(form.goal, form.goalKm)) {
+    return parseClock(form.goal) ? 'Check the goal time. It’s too fast or too slow for this distance.' : 'Choose the minutes for your goal time too.'
+  }
   if (when.value.weeks < 4) return 'That race is less than 4 weeks after the next Monday. Pick a later one.'
   if (!form.startKm || !form.longestKm) return 'Add how far you run each week, and your longest recent run.'
   if (!(n(form.startKm) >= 5 && n(form.startKm) <= 200)) return 'Weekly distance should be between 5 and 200 km.'
@@ -157,15 +160,13 @@ async function make() {
       Goal
       <Segments v-model="form.goalKm" label="Goal" :options="GOAL_OPTIONS" />
     </div>
-    <div class="pair">
-      <TimeField
-        v-if="!form.starter"
-        v-model="form.goal"
-        label="Goal time"
-        placeholder="Optional"
-      />
-      <label class="field">Race date<input v-model="form.race" type="date" :min="today" /></label>
-    </div>
+    <TimePicker
+      v-if="!form.starter"
+      v-model="form.goal"
+      label="Goal time, if you have one"
+      :km="form.goalKm"
+    />
+    <label class="field">Race date, if you have one<input v-model="form.race" type="date" :min="today" /></label>
     <Stepper
       v-if="!form.race"
       v-model="form.weeks"

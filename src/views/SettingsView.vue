@@ -10,6 +10,7 @@ import { changePlan, exportBackup, importBackup, logs, state, today } from '../s
 import Segments from '../components/Segments.vue'
 import Sheet from '../components/Sheet.vue'
 import TimeField from '../components/TimeField.vue'
+import TimePicker from '../components/TimePicker.vue'
 import Icon from '../components/Icon.vue'
 
 const editing = ref<'goal' | 'recent' | null>(null)
@@ -27,10 +28,16 @@ const seconds = computed(() => parseClock(time.value))
 const distance = computed(() => (editing.value === 'goal' ? state.plan?.input.goalKm ?? 5 : km.value))
 /** Faster than the world record, or slower than a walk, is a typing slip. */
 const ok = computed(() => !!seconds.value && seconds.value / distance.value > 145 && seconds.value / distance.value < 900)
+/** A goal can be taken away. A result can't, because the paces come from it. */
+const none = computed(() => editing.value === 'goal' && !time.value)
 function save() {
+  if (editing.value === 'goal' && (ok.value || none.value)) {
+    void changePlan({ goalSeconds: seconds.value }, none.value ? 'Goal time removed.' : 'Goal changed.')
+    editing.value = null
+    return
+  }
   if (!ok.value || !seconds.value) return
-  if (editing.value === 'goal') void changePlan({ goalSeconds: seconds.value }, 'Goal changed.')
-  else void changePlan({ basis: { km: km.value, seconds: seconds.value, date: today.value } }, 'Paces updated.')
+  void changePlan({ basis: { km: km.value, seconds: seconds.value, date: today.value } }, 'Paces updated.')
   editing.value = null
 }
 const file = ref<HTMLInputElement>()
@@ -112,11 +119,25 @@ function pick() {
       Distance
       <Segments v-model="km" label="Distance" :options="[{ value: 5, label: '5K' }, { value: 10, label: '10K' }, { value: 21.0975, label: 'Half' }, { value: 42.195, label: 'Marathon' }]" />
     </div>
-    <TimeField v-model="time" label="Time" :placeholder="editing === 'goal' ? '1:40:00' : '23:00'" />
+    <TimePicker
+      v-if="editing === 'goal'"
+      v-model="time"
+      label="Time"
+      :km="distance"
+    />
+    <TimeField
+      v-else
+      v-model="time"
+      label="Time"
+      placeholder="23:00"
+    />
     <p v-if="ok && seconds" class="num muted">{{ clock(seconds / distance) }} /km</p>
     <p v-if="editing === 'recent'" class="muted">Use an all-out race or test, not an easy run.</p>
-    <p v-if="time && !ok" class="small muted" role="status">Check the time. It should look like 23:00 or 1:40:00.</p>
-    <template #foot><button class="btn main" :disabled="!ok" @click="save">Save</button></template>
+    <p v-if="time && !ok" class="small muted" role="status">
+      {{ editing === 'recent' ? 'Check the time. It should look like 23:00 or 1:40:00.'
+        : seconds ? 'That’s too fast or too slow for this distance.' : 'Choose the minutes too.' }}
+    </p>
+    <template #foot><button class="btn main" :disabled="!ok && !none" @click="save">Save</button></template>
   </Sheet>
 </template>
 <style scoped>
